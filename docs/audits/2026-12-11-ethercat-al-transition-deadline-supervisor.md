@@ -403,3 +403,35 @@ HEAD `98207945` 的 IgH compile run `48804447101` success；普通 CI `488044470
 - https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48805959891
 
 无本地编译证据、无真实 EtherCAT/A3-E/ESI/HIL/Servo On/运动/STO/安全验证。
+
+## 20. AL startup 失败恢复的新鲜证据与端到端验证（2026-12-11）
+
+### 恢复观测时间戳
+
+将 `reset_after_external_recovery()` 的时间约束从“不得早于最后观测”收紧为“必须严格晚于最后观测”。同一个时间戳不能作为失败之后的新恢复证据。纯逻辑测试现在覆盖 timestamp 等于 last observed 时间时 InvalidArgument，严格较新的时间戳才可以继续复位。
+
+### Fake-IgH 恢复路径
+
+新增 `RequiresRuntimeHealthProofBeforeResettingFailedStartupSequence`：
+- 两站 startup monitor 从 INIT→PRE-OP 启动；
+- fake 设置 ring 0 online/PRE-OP，ring 1 offline/INIT；
+- 由 adapter.receive_process() 得到 RuntimeHealth，经 builder 构建样本，sequence 必须 Failed，first failure ring=1；
+- 失败样本不能用于 reset（ConstraintViolation）；
+- fake 外部恢复后将所有参与站设 online/INIT，再调用 receive_process() 和 builder；
+- 只有覆盖全部参与站、online、INIT、diagnostics_valid 的新样本且 timestamp 严格更新，才能 reset 并重新 begin。
+
+这只是从 Adapter::RuntimeHealth 到监督器的 fake 软件验证，不是设备恢复或真实 AL 控制。
+
+### 最新提交与 CI
+
+最新代码 HEAD `544f85d2deccb8bf3bec94cc4acfc0601261e9a2`：
+- 普通 CI run `48806517855`：最近查询 pending；
+- IgH compile run `48806517754`：最近查询 in_progress。
+
+此前 HEAD `3cf366f7` 的 IgH compile `48805959891` success；普通 CI `48805959956` 最近查询 in_progress。HEAD `98207945` 普通 CI 的 3 个 fake adapter 用例因为 adapter 默认周期配置非法而失败，已在 `3cf366f7` 为四个用例统一显式配置 `cycle_time_ns=1'000'000U`。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48806517855
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48806517754
+
+无本地构建记录；无真实 A3-E/ESI/EtherCAT 物理状态转换、Servo On、运动、STO、HIL 或安全验证。
