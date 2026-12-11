@@ -134,3 +134,43 @@ tests/hardware/ethercat_health_monitor_test.cpp 新增七组测试：Reached at 
 ### 验证限制
 
 尚无本地编译记录，最终 HEAD CI 尚未通过。没有把 stage monitor 直接接入 adapter 或运行时启动协调器。无 A3-E 实物、ESI 原件、真实 AL 状态转换、CoE mailbox/SDO abort、DC、PDO、Servo On、运动、STO、HIL 或机器级安全验证。
+
+## 11. RuntimeHealth 到 AL 阶段样本的桥接构造器（2026-12-11）
+
+### 设计
+
+新增 `include/mca/hardware/ethercat_al_stage_sample_builder.hpp`，提供模板 `build_ethercat_al_transition_stage_samples<MaxSlaves>()`。该纯函数式桥接器接收 RuntimeHealth 兼容结构、参与 ring position 数组和调用者的单调时间戳，生成 stage monitor 输入。头文件不直接依赖 IgH C API，因此可用普通核心测试编译。
+
+全局快照可用条件：master 状态读取有效、scan 状态读取有效、scan 未进行中、scan_slave_count 与 runtime slave_count 匹配、scan_index 到达末尾、sequence 非零。全局条件不满足时给全部参与者输出 invalid sample，但保留调用者的 timestamp，允许 monitor deadline 继续推进。局部从站还必须 configured 且 state_valid；否则只将该从站样本设为 invalid。有效 offline 样本保留 `diagnostics_valid=true, online=false`，使 monitor 能区别“确知离线”与“诊断不可用”。AL raw 位掩码经 `decode_ethercat_al_state()` 解码；未知 AL 编码仍属有效读取，但由 transition monitor 以 UnexpectedState 处理。
+
+participant 或 runtime slave ring 重复、计数越界、timestamp=0 等结构错误返回 InvalidArgument，输出保持不变。成功输出按参与 ring 列表排序，不依赖 RuntimeHealth slaves 顺序。
+
+### 测试
+
+新增五项桥接测试：
+- 乱序 RuntimeHealth 仍按 ring position 正确映射；
+- master 无效、scan 未完成或 sequence=0 时全体样本 invalid；
+- 未配置/读取失败只影响对应从站；
+- offline 与 Unknown AL 状态显式保留；
+- participant/runtime ring 重复时整批拒绝且输出不变。
+
+代码提交：
+- `b6d05d03830143bf1263e01965ecb6798d32e417` — 新增桥接头和测试。
+- `dc251d4f3dd260dad9fed3a6be3eee07b807e442` — 测试源直接包含桥接头。
+- `1b53a40bfa1df8e7fcb898d9e88deddbcbab721d` — sequence=0 生成 invalid samples，继续推动 deadline 而非返回输入错误。
+
+均位于 `MotionControlAlgorithms/dev`。桥接尚未在生产循环中调用；没有依赖真实 adapter 实例的端到端测试或真实 EtherCAT 数据。
+
+### CI 状态
+
+- HEAD `e5e6b278` 的 IgH compile run `48798215230` 已 **success**；普通 CI run `48798215225` 最终 **cancelled**，其中 Linux 与 benchmark job success，Windows job cancelled。
+- 中间 HEAD `dc251d4f` 的 CI `48799710335` 与 IgH compile `48799710351` 因后续提交触发 concurrency 策略取消，不能标为通过。
+- 最新 HEAD `1b53a40b` 的普通 CI run `48799849685` 和 IgH compile run `48799849627` 最近查询均为 **in_progress**，没有失败步骤；这两条工作流尚未完成最终验收。
+
+当前 workflow：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48799849685
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48799849627
+
+### 未覆盖与下一步
+
+没有本地构建记录。桥接单测使用结构等价 fixture，并非真实 EthercatIghAdapter RuntimeHealth 实例。后续应为真实 adapter RuntimeHealth 类型增加 compile-time/adapter fake 集成测试，再由 startup owner 调用 builder + stage monitor，并验证跨周期 snapshot 一致性、clock domain、reset/failure recovery 和启动 gate 消费语义。仍无 A3-E 原件 ESI、实物、真实 AL transition、CoE mailbox/SDO Abort、DC/PDO、Servo On、运动、STO、HIL 或机器级安全验证。
