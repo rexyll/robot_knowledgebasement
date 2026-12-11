@@ -29,7 +29,7 @@
 - IEventSink / RecordingEventSink：保留 gate、故障原因与调用顺序；
 - 被测 StartupCoordinator 本身不替换，不用 fake coordinator 测 fake coordinator。
 
-接口结果应区分 success、timeout、SDO abort、unsupported、transport error、invalid state。DC sentinel (uint32_t)-1 的错误应在 IgH adapter 边界规范化为显式 error status；domain observation 必须携带 expected/actual WKC、wc_state、采样时间与 connection generation；PDO observation 必须携带时间戳和 generation。
+startup SDO 在 fake seam 中应建模为配置登记（例如在 activation 前登记配置、由主站配置阶段负责下载），而不是让协调器任意时刻直接发送一次阻塞 SDO；断电恢复时模拟主站重配置阶段是否再次下载，并检查配置白名单/幂等策略。接口结果应区分 success、timeout、SDO abort、unsupported、transport error、invalid state。DC sentinel (uint32_t)-1 的错误应在 IgH adapter 边界规范化为显式 error status；domain observation 必须携带 expected/actual WKC、wc_state、采样时间与 connection generation；PDO observation 必须携带时间戳和 generation。
 
 ## 3. ST-01–ST-15 单元测试映射
 
