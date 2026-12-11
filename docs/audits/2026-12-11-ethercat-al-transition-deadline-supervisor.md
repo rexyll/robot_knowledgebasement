@@ -290,3 +290,35 @@ HEAD `c5503a8c`：
 ### 限制
 
 没有本地编译记录；最终 HEAD CI 未结束。Fake adapter 的 link/scanning/slave AL 都是模拟数据；没有真实 EtherCAT 物理链路、真实状态变更、A3-E、ESI、mailbox/SDO、DC/PDO、Servo On、CSP 运动、STO 或 HIL 安全证据。
+
+## 16. 修正 responder-count 门槛，保留单站 offline 证据（2026-12-11）
+
+### 发现的问题
+
+§15 曾将 `runtime.slaves_responding == runtime.slave_count` 加入全局 diagnostics valid 条件。复核后发现，这会在一台从站掉线时同时使所有参与站的诊断无效，抹掉 `ecrt_slave_config_state()` 已明确读取到的单站 `online=false`，使本应定位为 SlaveOffline 的情况被退化成多个站同时 TimedOut。
+
+### 修正
+
+提交 `9a5656e8516e7246507c23c2dfa494f58faead8e`：
+- 删除 responder-count 全等式 gate；
+- 保留 master_state_valid、link_up、scan_state_valid、scan 完整、sequence 和拓扑 count 等全局可信条件；
+- master link up 且全局扫描完成时，按每站 configured/state_valid 独立判断；response count 减少仅作为全局总线健康信号，不抹掉成功读取的单站 online/AL 状态；
+- 新增 `RetainsPerSlaveOfflineEvidenceWhenResponderCountDrops` builder 测试；
+- 修改 fake adapter 端到端 offline 测试：master 只报告 1 个 responding slave，仍由 ring 1 的有效 slave state read 精确识别 offline，阶段归因为 SlaveOffline。
+
+§18.18 中“响应从站数不一致时所有样本 invalid”的规则由本节 supersede。Master link down 仍使所有样本 invalid，避免利用 link-down 时的旧 AL 状态。
+
+### CI 状态
+
+最终 HEAD `9a5656e8`：
+- 普通 CI run `48802091842`：最近查询 **queued**，Linux 与 benchmark jobs 已进入 setup，Windows queued。
+- IgH compile run `48802091597`：最近查询 **in_progress**，已完成 pinned KickCAT 前置编译步骤，正在编译多从站 SIL harness。
+- 尚无失败步骤，但最新提交没有最终验证结果。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48802091842
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48802091597
+
+前一 HEAD `879702e2` 的 IgH compile run `48801588478` 已 success；普通 CI run `48801588507` 被后续提交触发并发策略取消，各 job 已有部分成功步骤但不构成整体验收。
+
+无本地 build 记录；fake data 不等同真实 EtherCAT；无 A3-E、原厂 ESI、真实 AL/SDO/PDO/DC/Servo On/运动/STO/HIL 或安全验证。
