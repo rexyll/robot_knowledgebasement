@@ -495,3 +495,11 @@ IgH master FSM 在 activation 后独立推进 AL 状态；应用只能周期性�
 CI：新 HEAD f3f27603 普通 CI 48810810639 pending，IgH compile 48810810753 in_progress；尚无结论。旧 HEAD cef2c3b2 IgH compile 成功，普通 CI benchmarks 成功但 Linux 被新提交取消、Windows 尚在收尾，不能认定整体通过。
 
 此方案是保守的诊断分类，不是对实际 AL transition 时间的恢复。要严格验证每条边的 deadline，需要更高频/事件化且有时间戳的状态证据；周期快照不能反推出未观察到的历史。没有本地构建、A3-E 实机、物理总线、HIL、Servo On、运动或安全证据。
+
+## 23. 启动序列监督器注释与 IgH FSM 所有权一致性修正（2026-12-11）
+
+代码复核发现 \`EthercatAlStartupSequenceMonitor\` 的类注释仍称 external startup owner 必须 initiate each AL transition。此说法已与 IgH 1.6 master FSM 所有权不一致。修正后明确：IgH 在 activation 后应用配置并推进 AL 状态；monitor 只在上一条边已观测 Reached 后由 \`begin_next_stage()\` 开启下一条观察窗口，不发送 AL request、不执行 recovery、不授予 CiA 402/motion permit。reset_after_external_recovery 仍需调用方提供所有参与者 online + INIT 的样本证据。
+
+提交：\`fbb4aa5ace904784fb2a691914653413203be054\`，仅注释修正，无运行逻辑变化。
+
+验证快照：AL 漏采实现 IgH 1.6.13 run \`48810810753\` success；普通 CI run \`48810810639\` benchmarks success，Linux/Windows 仍 in_progress，且此 run 不覆盖后续注释修正 HEAD。等待最新 HEAD CI。
