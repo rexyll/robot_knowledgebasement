@@ -476,3 +476,22 @@ Fake API 现有调用记录和失败注入测试验证：
 - https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48809509416
 
 编译成功不代表物理 AL transition 通过。无本地 build、A3-E 实机、原厂 ESI、物理 EtherCAT、AL/SDO/DC/PDO、Servo On、运动、STO、HIL 或安全测试证据。
+
+## 22. 快速 AL 状态推进导致中间态漏采的处理（2026-12-11）
+
+IgH master FSM 在 activation 后独立推进 AL 状态；应用只能周期性读取 master/slave 状态快照。如果采样间隔内状态从 INIT 快速推进到 SAFE-OP，或者从 PRE-OP 推进到 OP，单次快照无法还原 PRE-OP/SAFE-OP 的发生时刻，也不能证明被漏采的边在 deadline 内完成。
+
+在 EthercatAlTransitionMonitor 中新增 IntermediateStateNotObserved：
+- INIT→PRE-OP 阶段看到 SAFE-OP/OP；
+- PRE-OP→SAFE-OP 阶段看到 OP；
+以上均 fail-closed，不能自动推断中间边成功。
+- 反向状态、AL Error 等仍为 UnexpectedState。
+- 目标状态仍按原 deadline 规则判断；目标迟到仍为 TimedOut。
+
+新增测试覆盖 INIT→PRE-OP 直接看到 SAFE-OP、PRE-OP→SAFE-OP 直接看到 OP，并保留 SAFE-OP→OP 看到 PRE-OP 的 UnexpectedState 回归断言。
+
+提交：f3f276039a9907082fd77a145cf48bf7cd2d2408。
+
+CI：新 HEAD f3f27603 普通 CI 48810810639 pending，IgH compile 48810810753 in_progress；尚无结论。旧 HEAD cef2c3b2 IgH compile 成功，普通 CI benchmarks 成功但 Linux 被新提交取消、Windows 尚在收尾，不能认定整体通过。
+
+此方案是保守的诊断分类，不是对实际 AL transition 时间的恢复。要严格验证每条边的 deadline，需要更高频/事件化且有时间戳的状态证据；周期快照不能反推出未观察到的历史。没有本地构建、A3-E 实机、物理总线、HIL、Servo On、运动或安全证据。
