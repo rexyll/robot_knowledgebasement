@@ -94,3 +94,43 @@ tests/hardware/ethercat_health_monitor_test.cpp 新增七组测试：Reached at 
 ### 限制
 
 没有在本环境执行本地编译。工作流 pending 不等于测试通过。没有真实从站或 A3-E 驱动器验证 AL 转换；monitor 仍未接入统一启动协调器、IgH FSM 控制或运动许可发布器；没有 SDO mailbox、DC、PDO、Servo On、运动、STO、HIL 或整机安全验证。
+
+
+## 10. 多从站 AL 启动阶段聚合监督器（2026-12-11）
+
+### 设计与实现
+
+新增 `include/mca/hardware/ethercat_al_transition_stage_monitor.hpp`，类型 `EthercatAlTransitionStageMonitor<MaxSlaves>`。该层组合既有 per-slave 单调时钟 monitor，对一个固定参与者集合监督同一条合法 AL 状态边。
+
+- `begin()` 固定参与 ring positions、from/target state、统一开始时间和 timeout；参与列表去重后才创建各从站 monitor。部分启动失败时回滚已创建槽位。
+- `observe()` 每轮接收统一单调时间戳和按 ring position 标识的诊断样本。未知或重复 ring position 导致整批拒绝；缺失从站样本按 diagnostics invalid 处理，并仍推进 deadline。
+- 阶段仅在所有参与者都 Reached 时 Reached；任何参与者出现 TimedOut/SlaveOffline/UnexpectedState/ClockRegression，整阶段 Failed，并锁存首个失败 ring/state。
+- Reached/Failed 后显式 reset 才能开启下一阶段；Pending 不允许 reset。
+
+### Adapter 桥接规则
+
+当前 `EthercatIghAdapter::RuntimeHealth` 已提供 master_state_valid、scan_state_valid/progress、slave configured/state_valid/online/al_state 等诊断。外部协调器映射时应将 master/scan read 成功、扫描结束且从站数匹配、目标 slave 已配置且状态读取成功作为 diagnostics_valid 的前提；按 ring position 关联样本，并用 `decode_ethercat_al_state()` 解析 IgH AL 位掩码。不得使用 CiA 402 statusword、WKC 或 DC state 替代 AL state。
+
+该聚合器仍未直接耦合 IgH adapter。外层负责周期调用、monotonic clock、每阶段 from/target 选择、Failed 恢复策略和是否进入下一阶段。它不是 AL command executor，也不生成 motion permit。
+
+### 测试
+
+新增五项测试：全从站到达才成功；缺失诊断不能完成并会超时；重复/未知样本整批拒绝；失败阶段须显式 reset；重复参与者在 begin 前拒绝。与单从站 monitor 测试共用既有 CMake test source。
+
+提交：
+- `d5ef25dcd7ddac424c46cb571289389965d49410` — 新增 stage monitor 与聚合测试。
+- `e5e6b27846e48426ffceaadb6baf9eef1892efec` — 测试文件直接 include 新头文件和 `<array>`。
+
+### CI 状态
+
+- 最终 HEAD `e5e6b278` 普通 CI run `48798215225`：最近查询 **pending**。
+- 最终 HEAD `e5e6b278` IgH compile run `48798215230`：最近查询 **in_progress**，当时位于依赖安装阶段，尚无失败步骤。
+- 中间 HEAD `d5ef25dc` 的 run `48798076461` / `48798076436` 已被后续 commit 的 concurrency 策略取消，不能计为通过。
+
+工作流：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48798215225
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48798215230
+
+### 验证限制
+
+尚无本地编译记录，最终 HEAD CI 尚未通过。没有把 stage monitor 直接接入 adapter 或运行时启动协调器。无 A3-E 实物、ESI 原件、真实 AL 状态转换、CoE mailbox/SDO abort、DC、PDO、Servo On、运动、STO、HIL 或机器级安全验证。
