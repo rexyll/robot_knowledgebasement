@@ -174,3 +174,29 @@ participant 或 runtime slave ring 重复、计数越界、timestamp=0 等结构
 ### 未覆盖与下一步
 
 没有本地构建记录。桥接单测使用结构等价 fixture，并非真实 EthercatIghAdapter RuntimeHealth 实例。后续应为真实 adapter RuntimeHealth 类型增加 compile-time/adapter fake 集成测试，再由 startup owner 调用 builder + stage monitor，并验证跨周期 snapshot 一致性、clock domain、reset/failure recovery 和启动 gate 消费语义。仍无 A3-E 原件 ESI、实物、真实 AL transition、CoE mailbox/SDO Abort、DC/PDO、Servo On、运动、STO、HIL 或机器级安全验证。
+
+## 12. 真实 Adapter RuntimeHealth 类型编译契约测试（2026-12-11）
+
+为避免只以测试 fixture 证明字段形状兼容，在 `tests/hardware/ethercat_igh_fake_api_test.cpp` 中增加 `MapsAdapterRuntimeHealthTypeToAlStageSamples`，直接实例化 `Adapter::RuntimeHealth`（来自 `EthercatIghAdapter<16U,4U,128U>`），填入 master/scan、sequence、两个 `SlaveRuntimeHealth` 记录，然后调用 `build_ethercat_al_transition_stage_samples()`。测试验证 ring 顺序映射而不是数组序映射，并验证 offline 与 AL 位掩码解码。
+
+提交：
+- `a29d31d33a9772dbab54f664b0e2e3844e92dc8d` — 增加真实 adapter 嵌套类型的 builder 测试。
+- `bb91b52629e10de0d0f0362b59a271f69198a1d7` — 直接限定 bridge 函数和 AL 类型命名空间。
+
+这属于 IgH fake test target 的类型/编译集成覆盖，但 RuntimeHealth 是人工构造的值，不是从适配器周期方法得到的真实 snapshot；没有自动调用 adapter 或真实设备。
+
+### CI 状态
+
+HEAD `bb91b526`：
+- 通用 CI run `48800367550`：**in_progress**，Linux、Windows、benchmarks jobs 均已启动；最近查询无失败步骤。
+- IgH 1.6.13 compile run `48800367530`：**in_progress**，依赖安装阶段；最近查询无失败步骤。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48800367550
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48800367530
+
+前一 HEAD `a29d31d3` 的 run `48800302304` / `48800302092` 因后续命名空间修正提交触发 concurrency 后被取消，不记作通过。更早的 e5e6b278 IgH compile run 48798215230 已成功，但不能替代当前 HEAD 的 builder 与 adapter 类型测试。
+
+### 未覆盖与下一步
+
+没有本地 build/test 记录。桥接单测使用结构等价 fixture，并非真实 EthercatIghAdapter RuntimeHealth 实例。后续应为真实 adapter RuntimeHealth 类型增加 compile-time/adapter fake 集成测试，再由 startup owner 调用 builder + stage monitor，并验证跨周期 snapshot 一致性、clock domain、reset/failure recovery 和启动 gate 消费语义。仍无 A3-E 原件 ESI、实物、真实 AL transition、CoE mailbox/SDO Abort、DC/PDO、Servo On、运动、STO、HIL 或机器级安全验证。
