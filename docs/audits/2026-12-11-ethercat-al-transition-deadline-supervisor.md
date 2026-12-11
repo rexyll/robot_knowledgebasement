@@ -228,3 +228,28 @@ HEAD `474b6b89`：
 - https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48800741979
 
 后续需等待最终 HEAD 的 Linux/Windows/core tests 和 IgH fake target 均完成，再回填验收状态。
+
+## 14. RuntimeHealth 桥接与阶段聚合器端到端 fake 测试（2026-12-11）
+
+在 `BuildsAlSamplesFromRuntimeHealthAfterReceiveProcess` 中，把 adapter RuntimeHealth 读取结果继续输入 `EthercatAlTransitionStageMonitor<16U>`，增加 stage 级断言。设置 ring 0 为 online/SAFE-OP、ring 1 为 offline/PRE-OP，阶段目标为 PRE-OP→SAFE-OP：
+- ring 0 必须贡献一个 Reached；
+- ring 1 必须贡献一个 SlaveOffline；
+- 阶段结果必须为 Failed；
+- reached_count=1、failed_count=1，first_failure_ring_position=1，first_failure_state=SlaveOffline。
+
+代码提交：`c5503a8c609e3681683319009b51493b921d96cc`，分支 MotionControlAlgorithms/dev。
+
+这一项测试覆盖 fake API → adapter receive_process() → RuntimeHealth → AL stage sample builder → stage monitor 的完整软件路径。它只验证上层对诊断数据的聚合语义，不执行 AL 状态变更命令；fake 状态值是测试注入，不是实际从站响应。
+
+### 最终 HEAD CI
+
+HEAD `c5503a8c`：
+- 普通 CI run `48801025644`：最近查询 **pending**。
+- IgH 1.6.13 compile run `48801025598`：最近查询 **pending**。
+- 两条工作流尚无 job 结果；不能把新端到端用例标为 PASS。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48801025644
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48801025598
+
+依然没有真实从站、Delta A3-E 驱动器、物理 EtherCAT 总线、ESI 原件、实际 ESM 变化、PDO 运动输出、Servo On、STO、HIL 或机器安全验证。
