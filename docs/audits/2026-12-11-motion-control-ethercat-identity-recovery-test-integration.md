@@ -62,3 +62,6 @@
 ST-01–ST-15 仍需按已有 §17/§18 矩阵逐项建立与真实生产代码的映射。当前没有物理 Delta 伺服连接、ESI 原件、真实 PDO 输出、Servo On、HIL/实机或安全测试。
 
 **结论：** 修复了一项测试未进入 CTest 的构建集成遗漏，并增强恢复时的完整身份匹配回归用例；CI 正在执行，执行结果待确认。
+
+
+**CI 状态更正（2026-12-11 后续核验）：** 最终 `dev` HEAD 为 `7d781c5b311b3eac5cfba5f4a069d06894796fa7`。前一批由中间连续推送触发的 run #2833（ID `48791087736`）与 #1276（ID `48791087876`）已被 GitHub Actions concurrency 取消；这不是测试失败。最终 HEAD 的新运行已启动：CI #2835（ID `48791404195`）以及 EtherCAT IgH #1278（ID `48791404337`）。最近一次状态查询中，CI 的 Linux Build、Windows 依赖安装、benchmark 构建均进行中；IgH 1.6.13 工作流已完成 adapter/单从站/多从站 SIL harness 编译步骤，进入 KickCAT LRW datagram routing tests。两条最终 HEAD 工作流均无失败步骤，但还未结束，因此测试结论仍为 pending，不标 PASS。
