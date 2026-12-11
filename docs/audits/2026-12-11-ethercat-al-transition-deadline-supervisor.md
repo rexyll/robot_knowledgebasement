@@ -322,3 +322,53 @@ HEAD `c5503a8c`：
 前一 HEAD `879702e2` 的 IgH compile run `48801588478` 已 success；普通 CI run `48801588507` 被后续提交触发并发策略取消，各 job 已有部分成功步骤但不构成整体验收。
 
 无本地 build 记录；fake data 不等同真实 EtherCAT；无 A3-E、原厂 ESI、真实 AL/SDO/PDO/DC/Servo On/运动/STO/HIL 或安全验证。
+
+## 17. 三阶段 EtherCAT AL startup sequence monitor（2026-12-11）
+
+### 生命周期策略
+
+新增 EthercatAlStartupSequenceMonitor<MaxSlaves>，固定管理三个独立 AL 边：
+- INIT→PRE-OP；
+- PRE-OP→SAFE-OP；
+- SAFE-OP→OP。
+
+状态为 Idle、Pending、StageReached、Complete、Failed。每阶段仍由已有 multi-slave stage monitor 聚合，只有全部参与站 Reached 才能达到 StageReached；最终 OP 阶段全部 Reached 才 Complete。不得从 Pending 直接跳到下一阶段，也不得在 Failed 后继续推进。中间阶段需要外部 owner 显式调用 begin_next_stage()；该方法仅开启下一段观察 deadline，不发 IgH 命令。外部 owner 负责发起协议动作并与统一 monotonic clock 对齐。
+
+### 跨阶段时钟与恢复闭锁
+
+记录上阶段最后有效观测时间；下一阶段开始时间早于该值时整序列 Failed，first failure 为 ClockRegression。
+
+恢复接口由无参数 reset 收紧为 reset_after_external_recovery(samples, sample_count, timestamp_ns)。仅接受精确覆盖参与站集合的样本：无重复/未知 ring、diagnostics_valid、online、AL=INIT，并且时间戳不回退。建议样本来自 RuntimeHealth builder，以确保 link/scan 快照有效。这个接口只验证外部恢复后的观测证据并清除 monitor 记账；不会发出恢复动作，也不能替代安全许可。
+
+### 测试
+
+- AdvancesOnlyThroughExplicitOrderedStages：按 INIT→PREOP→SAFEOP→OP 到 Complete。
+- RejectsSkipWhilePendingAndAfterFailure：禁止 Pending 越级；Failed 后仅在全部从站有效在线且处于 INIT 时复位。
+- RejectsClockRegressionBetweenStages：跨 stage 时间回退时锁存失败。
+
+代码变更已进入 MotionControlAlgorithms/dev：
+- e1975294 初始顺序监督；
+- 6c6ddf3e 使用类型化 deadline overflow 检查；
+- ee3d488f 校验恢复后的全体 INIT 样本；
+- 39e6bec5 更新恢复契约说明；
+- 98207945 为当前整合 HEAD，并包含 telemetry 测试启动握手修复。
+
+## 18. 普通 CI telemetry 测试竞态修复
+
+Linux job 的历史失败已从日志确认：
+1. HEAD 6c6ddf3e：固定 sleep 60ms 后发 SIGTERM，Python collector 偶尔尚未安装 handler，退出码为 -15；95 项中仅该项失败。
+2. HEAD 150920bf：第一次就绪握手补丁引用未定义的 host_path/process_path，造成 NameError。
+3. HEAD 98207945：改为等待临时目录中 host.csv 与 process.csv 出现。collector 在创建文件前已安装 SIGTERM handler。当前修复已提交，等待 CI 复验。
+
+当前 HEAD 98207945 的 Actions：
+- 普通 CI 48804447031：最近查询 in_progress；
+- IgH compile 48804447101：最近查询 in_progress；
+- 尚无最终 PASS 结论。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48804447031
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48804447101
+
+之前 HEAD 9a5656e8 的 IgH compile run 48802091597 为 success；该 HEAD 普通 CI 48802091842 被后续提交取消。普通 CI Linux 的历史失败是测试信号时序/变量名问题，目前等待最新 run 验证，不能将未完成运行标绿。
+
+无本地 build 结果，无真实 EtherCAT/A3-E/HIL/运动/安全证据。
