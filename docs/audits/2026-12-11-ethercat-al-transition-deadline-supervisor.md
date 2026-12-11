@@ -200,3 +200,31 @@ HEAD `bb91b526`：
 ### 未覆盖与下一步
 
 没有本地 build/test 记录。桥接单测使用结构等价 fixture，并非真实 EthercatIghAdapter RuntimeHealth 实例。后续应为真实 adapter RuntimeHealth 类型增加 compile-time/adapter fake 集成测试，再由 startup owner 调用 builder + stage monitor，并验证跨周期 snapshot 一致性、clock domain、reset/failure recovery 和启动 gate 消费语义。仍无 A3-E 原件 ESI、实物、真实 AL transition、CoE mailbox/SDO Abort、DC/PDO、Servo On、运动、STO、HIL 或机器级安全验证。
+
+## 13. 由 fake adapter receive_process() 生成 RuntimeHealth 的桥接测试（2026-12-11）
+
+将 §12 的人工构造 `Adapter::RuntimeHealth` 类型测试强化为 adapter fake 运行路径：
+
+- 测试 `BuildsAlSamplesFromRuntimeHealthAfterReceiveProcess` 使用既有 `activate_with_two_slaves()` 建立双从站 fake IgH adapter。
+- fake 从站状态分别设为 ring 0 online/SAFE-OP、ring 1 offline/PRE-OP。
+- 调用 `adapter.receive_process()` 并读取其 `adapter.runtime_health()`，先确认快照 valid。
+- 将参与者顺序设成 ring 1、ring 0，调用 `build_ethercat_al_transition_stage_samples()`，验证输出按参与者 ring 排序而非 runtime slaves 数组顺序。
+- offline 从站仍必须是 diagnostics_valid=true、online=false；有效状态解码保持 PRE-OP。另一个从站输出 online=true、SAFE-OP。
+- 最后调用 `queue_send()` 完成当前 adapter cycle 并 shutdown。
+
+代码提交：`474b6b89e9989515f238625b4220b515eee7134c`，分支 `MotionControlAlgorithms/dev`。
+
+该测试实际覆盖 fake API 返回的 master state、scan progress、slave config state 到 RuntimeHealth 再到 AL stage samples 的数据通路。它没有真实适配器设备、物理总线或真实 EtherCAT 从站参与，不验证协议状态变化、DC、SDO mailbox、PDO 运动或驱动安全功能。
+
+### 最终 HEAD CI 快照
+
+HEAD `474b6b89`：
+- 通用 CI run `48800742042`：最近查询 **pending**。
+- IgH compile run `48800741979`：最近查询 **queued**。
+- 没有最终 HEAD job 结果，不能将这条测试计为 PASS。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48800742042
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48800741979
+
+后续需等待最终 HEAD 的 Linux/Windows/core tests 和 IgH fake target 均完成，再回填验收状态。
