@@ -503,3 +503,16 @@ CI：新 HEAD f3f27603 普通 CI 48810810639 pending，IgH compile 48810810753 i
 提交：\`fbb4aa5ace904784fb2a691914653413203be054\`，仅注释修正，无运行逻辑变化。
 
 验证快照：AL 漏采实现 IgH 1.6.13 run \`48810810753\` success；普通 CI run \`48810810639\` benchmarks success，Linux/Windows 仍 in_progress，且此 run 不覆盖后续注释修正 HEAD。等待最新 HEAD CI。
+
+## 24. AL 快照时间戳语义与内部 timeout 分层（2026-12-11）
+
+基于 IgH 官方文档与 1.6 FSM 源码复核：
+- \`ecrt_slave_config_state()\` 是 \`master_op,rt_safe\` API，但其状态由 master FSM 更新，可能滞后几个周期；没有返回 AL transition event timestamp。
+- \`ecrt_domain_process()\` 后可调用 \`ecrt_domain_state()\` 监控实时 process-data exchange。域健康与 AL 状态应分别观察。
+- \`ecrt_slave_config_state_timeout()\` 在 activation 前设置，属于 IgH 内部状态边 timeout；FSM 从配置查找 timeout，无配置时使用 ETG 默认值。应用层单调时钟 monitor 是观察快照的 deadline，不应冒充 IgH 真实 AL 转换计时。
+
+代码契约建议：调用方在读取 runtime_health 快照后立即采样 monotonic time；begin/observe 使用同一 clock domain；记录 cycle sequence 与 sample timestamp；明确 Reached 是“此观察时刻快照报告目标状态”，TimedOut 是“deadline 后仍未观察到目标”，两者均不等于硬件转换事件时间。
+
+官方资料：IgH EtherCAT Master 1.6.13 Application Interface 的 ecrt_slave_config_state/ecrt_domain_process/ecrt_domain_state 说明；1.6.14 fsm_change.c 的 timeout 选择实现。
+
+最新代码 HEAD fbb4aa5a：IgH 1.6.13 run 48811770583 success；普通 CI 48811770539 benchmarks success，Linux/Windows in_progress。此节点为文档/契约澄清，无运行时代码变更，无真实 A3-E/物理总线/HIL 证据。
