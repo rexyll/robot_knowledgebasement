@@ -253,3 +253,40 @@ HEAD `c5503a8c`：
 - https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48801025598
 
 依然没有真实从站、Delta A3-E 驱动器、物理 EtherCAT 总线、ESI 原件、实际 ESM 变化、PDO 运动输出、Servo On、STO、HIL 或机器安全验证。
+
+## 15. 多从站阶段诊断门槛与组合边界测试（2026-12-11）
+
+### Builder 的全局链路完整性门槛
+
+在 `build_ethercat_al_transition_stage_samples()` 中增加：
+- `runtime.link_up == true`；
+- `runtime.slaves_responding == runtime.slave_count`。
+
+之前只验证 master state read 成功，可能在 master 已报告 link down 或响应从站不足时仍使用缓存/残留的 slave AL state。现在这两种情况均让所有参与者样本 invalid，而不是把 stale SAFE-OP / OP 数据当作 transition 成功。无效样本仍带调用者的统一单调时间戳，stage monitor 继续 deadline 监督，最终超时失败。局部 confirmed-offline 仍需要在全局快照可信的前提下由对应 slave diagnostics 显式标出。
+
+### 新增组合测试
+
+- `RecoversFromTransientInvalidDiagnosticsBeforeDeadline`：参与者诊断短暂失效但在 deadline 前恢复，验证阶段可从 Pending 恢复为 Reached，已完成的单站状态保持 sticky。
+- `ClockRegressionFailsEveryParticipantClosed`：统一 monotonic timestamp 回退，让全部参与从站记录 ClockRegression，整阶段 Failed。
+- Builder 原有全局 invalid 测试增补 link_down 和 slaves_responding mismatch。
+- `CompletesAlStageOnlyWhenEverySlaveReachesTarget`：双 fake 从站均达到 SAFE-OP，验证全体到达才 Reached。
+- `IncompleteScanCannotSatisfyAlStageAndEventuallyTimesOut`：fake scan 持续 in progress，AL 位掩码即使显示 SAFE-OP 也不接受，deadline 后整阶段 TimedOut/Failed。
+
+### 提交与 CI
+
+代码 commit：`879702e21621310b899ac2515d0aaf466b860175`，分支 `MotionControlAlgorithms/dev`。
+
+此前 HEAD `c5503a8c` 的 IgH compile run `48801025598` 已 success；同 HEAD 通用 CI `48801025644` 最终 cancelled（benchmarks success，Linux/Windows jobs cancelled）。
+
+当前 HEAD `879702e2`：
+- CI run `48801588507`：最近查询 in_progress，Linux/Windows/benchmarks 已启动；
+- IgH compile run `48801588478`：最近查询 in_progress，KickCAT core build 中；
+- 最近查询无失败步骤，最终结果待结束。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48801588507
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48801588478
+
+### 限制
+
+没有本地编译记录；最终 HEAD CI 未结束。Fake adapter 的 link/scanning/slave AL 都是模拟数据；没有真实 EtherCAT 物理链路、真实状态变更、A3-E、ESI、mailbox/SDO、DC/PDO、Servo On、CSP 运动、STO 或 HIL 安全证据。
