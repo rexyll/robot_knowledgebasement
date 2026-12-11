@@ -372,3 +372,34 @@ Linux job 的历史失败已从日志确认：
 之前 HEAD 9a5656e8 的 IgH compile run 48802091597 为 success；该 HEAD 普通 CI 48802091842 被后续提交取消。普通 CI Linux 的历史失败是测试信号时序/变量名问题，目前等待最新 run 验证，不能将未完成运行标绿。
 
 无本地 build 结果，无真实 EtherCAT/A3-E/HIL/运动/安全证据。
+
+## 19. RuntimeHealth 到三阶段 AL sequence 的 fake adapter 端到端集成（2026-12-11）
+
+### 端到端数据路径
+
+新增 `EthercatIghFakeApi.ObservesOrderedAlStartupSequenceFromRuntimeHealth`：
+- 对两个 fake slave 先注入 PRE-OP，执行 adapter.receive_process()；
+- 读取实际 Adapter::RuntimeHealth 类型，使用 builder 映射到 startup sequence participants；
+- observe 后应为 INIT→PRE-OP StageReached；
+- 再注入两站 SAFE-OP，执行 receive_process/builder/observe，期望 PRE-OP→SAFE-OP StageReached；
+- 再注入两站 OP，执行第三次接收与监督，期望 SAFE-OP→OP 后整体 Complete，reached_count=2；
+- 各周期 queue_send 并正常 shutdown。
+
+这里的外部协议请求只由 fake 测试直接注入预期 AL 值来模拟；序列 monitor 不调用 ecrt master/slave state request API，也不授予 Servo On/运动许可。
+
+### Fake adapter fixture 失败与修正
+
+HEAD `98207945` 的普通 CI Linux CTest 执行 921 项时，有 3 项 fake adapter 集成测试失败。日志显示失败均在 `activate_with_two_slaves(adapter)`，根因是这些新增用例使用 Adapter 默认构造配置，而共享 fixture 要求显式有效周期。既有通过用例均配置 `cycle_time_ns=1'000'000U`。提交 `3cf366f755d64f5e1dacec3117fbe21994ea49d9` 已为四个端到端用例统一补上周期配置。
+
+HEAD `98207945` 的 IgH compile run `48804447101` success；普通 CI `48804447031` 的 Linux job 有 3 项失败，benchmark job success，Windows 被后续版本取消。三项失败的原因已从日志定位为 fixture 初始化，不是 AL stage 纯逻辑失败。
+
+当前 HEAD `3cf366f7`：
+- 普通 CI `48805959956`：最近查询 in_progress；
+- IgH compile `48805959891`：最近查询 in_progress；
+- 尚无最终结论，必须等待这一 HEAD 的完整 job 结果。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48805959956
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48805959891
+
+无本地编译证据、无真实 EtherCAT/A3-E/ESI/HIL/Servo On/运动/STO/安全验证。
