@@ -37,3 +37,30 @@ tests/hardware/ethercat_health_monitor_test.cpp 新增七组测试：Reached at 
 ## 6. 未覆盖
 
 未在真实 IgH 从站或 A3-E 驱动上执行 AL 转换。监视器尚未连接生产 StartupCoordinator、没有建立对 ecrt_slave_config_state_timeout 等 IgH API 的依赖，也不替代厂商/主站本身的 timeout。没有实际 SDO mailbox、Abort、DC、PDO、Servo On、运动、STO、HIL 或安全认证测试。
+
+## 7. 后续边界测试与 CI 状态补记（2026-12-11）
+
+### 新增测试
+
+在 `tests/hardware/ethercat_health_monitor_test.cpp` 增加 `LateTargetStateCannotSatisfyExpiredTransition`，将 AL transition 测试从七项扩展为八项。测试时序为：begin 时间戳 100 ns、timeout 20 ns；119 ns 仍观测到源状态 INIT，121 ns 首次观测到目标 PRE-OP。断言结果必须是 `TimedOut`，但保留最后观测的目标状态和有效诊断标志。它与“目标恰好在 deadline 到达可接受”的测试组成边界两侧断言。
+
+代码提交：`a8dce83f1df55259c6cb9233a23944193eaea565`，分支 `MotionControlAlgorithms/dev`。本次只修改测试文件，没有改变监视器生产逻辑。
+
+### 最新工作流状态
+
+- HEAD `8355e824` 的 IgH compile run `48795798709`：**success**，已完成 IgH 1.6.13 adapter、KickCAT SIL harness 及维护的 KickCAT tests。
+- HEAD `8355e824` 的通用 CI run `48795798687`：最终 **cancelled**。benchmark job 成功，但 Linux 和 Windows jobs 被后续提交触发的并发策略取消，不能将这条 run 计为完整 CI 通过。
+- 新 HEAD `a8dce83f` 的 IgH compile run `48796501143`：最近查询为 **in_progress**；当时处于依赖安装阶段。
+- 新 HEAD `a8dce83f` 的通用 CI run `48796501175`：最近查询为 **in_progress**；Linux、Windows、benchmarks jobs 均已启动，尚无失败步骤。
+
+工作流链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48795798709
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48795798687
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48796501143
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48796501175
+
+## 8. 未变更的架构边界
+
+本次未在 MotionControlAlgorithms 中找到可直接挂接的统一 EtherCAT startup coordinator，因此没有创建臆测的协调器，也没有把 observer 改造成 AL transition command executor。后续集成前必须先确定真实的 startup orchestration owner、IgH diagnostics 读取入口、单调时钟来源、错误/复位传播路径和 permit sink；monitor 的 `Reached` 只能是下一阶段 gate 的必要输入之一，不等同于运动许可。
+
+无 A3-E 实物、原始 ESI 或真实 EtherCAT 网络。没有真实 AL transition、CoE mailbox/SDO Abort、DC、PDO、DS402 Servo On、运动、STO、HIL 或机器级安全验证。
