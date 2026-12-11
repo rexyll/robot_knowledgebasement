@@ -64,3 +64,33 @@ tests/hardware/ethercat_health_monitor_test.cpp 新增七组测试：Reached at 
 本次未在 MotionControlAlgorithms 中找到可直接挂接的统一 EtherCAT startup coordinator，因此没有创建臆测的协调器，也没有把 observer 改造成 AL transition command executor。后续集成前必须先确定真实的 startup orchestration owner、IgH diagnostics 读取入口、单调时钟来源、错误/复位传播路径和 permit sink；monitor 的 `Reached` 只能是下一阶段 gate 的必要输入之一，不等同于运动许可。
 
 无 A3-E 实物、原始 ESI 或真实 EtherCAT 网络。没有真实 AL transition、CoE mailbox/SDO Abort、DC、PDO、DS402 Servo On、运动、STO、HIL 或机器级安全验证。
+
+
+## 9. 终态槽位可被 begin 覆盖的问题及修复（2026-12-11）
+
+### 问题
+
+代码复核发现，原 `begin()` 对同一 ring position 的槽位仅拒绝 Pending 状态，却允许 Reached/TimedOut/SlaveOffline/UnexpectedState/ClockRegression 等终态被新 transition 直接覆盖。这与 monitor 约定“终态 sticky，显式 reset 后才能开启下一段”冲突；原阶段续接测试也直接 begin，没有覆盖 reset 门槛。
+
+### 修复
+
+提交 `345a7fe15dd8ee24f79cb9c58f2764623cf7bc9c`（`fix: require explicit reset between AL transition stages`），修改：
+- `begin()` 发现同 ring position 已有占用槽位时统一返回 RuntimeError，不再区分 Pending 与终态，也不覆盖旧 snapshot。
+- `TracksIndependentSlavesAndAllowsNextStage` 现先调用 `reset(0U)`，再开始下一阶段。
+- 新增 `RequiresExplicitResetBeforeNextTransition`：验证 Reached 后直接 begin 被拒绝，显式 reset 后才允许 begin。
+- 加上上一个补记中的 `LateTargetStateCannotSatisfyExpiredTransition`，AL monitor 测试从初始七项扩展为九项。未新增 CMake target。
+
+### 当前 HEAD 与工作流状态
+
+- 当前代码 HEAD：`345a7fe15dd8ee24f79cb9c58f2764623cf7bc9c`，分支 `MotionControlAlgorithms/dev`。
+- 新 HEAD 通用 CI run `48796921579`、IgH compile run `48796921582`：最近查询为 **pending**，尚无 job 结果。
+- 前一 HEAD `a8dce83f` 的 CI run `48796501175` 与 IgH compile run `48796501143`：最近查询仍为 **in_progress**，没有失败步骤；它们不是当前 HEAD 的最终验收。
+- HEAD `8355e824` 的 IgH compile run `48795798709` 已 **success**；同 HEAD 通用 CI run `48795798687` 已 **cancelled**（benchmark job success，Linux/Windows jobs cancelled），不构成完整通用 CI 通过。
+
+新 HEAD 工作流链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48796921579
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48796921582
+
+### 限制
+
+没有在本环境执行本地编译。工作流 pending 不等于测试通过。没有真实从站或 A3-E 驱动器验证 AL 转换；monitor 仍未接入统一启动协调器、IgH FSM 控制或运动许可发布器；没有 SDO mailbox、DC、PDO、Servo On、运动、STO、HIL 或整机安全验证。
