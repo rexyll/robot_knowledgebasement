@@ -104,3 +104,4 @@
 ## 7. 补充节点（只追加）
 
 > 新发现的范围在这里追加，不删除或复用已有节点 ID。新增节点仍必须包含任务范围、必做、严格禁止、依赖、交付物与验收、状态。
+| 2026-12-11 | 04-03/04 | 新增 A3-E 对象缩放与 IgH 过程映像专项审查 docs/audits/2026-12-11-delta-asda-a3-e-object-scaling-igh-process-image-review.md，知识页《电机与驱动器》§13，来源台账 #1826–#1827。依据 Delta 手册明确 6063h Pulse 与 6064h/607Ah PUU 的区别、内部 16,777,216 pulse/电机转、6093h/P1.044/P1.045 E-Gear 比例、60FFh/606Ch 的 0.1 rpm、6071h/6077h 的 0.1% 转矩单位；按手册 PDO 位宽推导 Group 1 Rx/Tx 为 12/20 byte、Group 2 为 14/22 byte，并记录 IgH 注册 API 的 offset/bit-position/domain size 使用边界。Delta 官方下载中心入口已定位但 ESI XML 原件未取得，Vendor/Product/Revision、设备固件、实际 PDO assignment/offset、运动与安全功能均未验证。仅更新文档和来源台账，无设备连接、参数写入、Servo On、运动指令或 HIL/实机测试；04-03/04 继续进行中。 |
