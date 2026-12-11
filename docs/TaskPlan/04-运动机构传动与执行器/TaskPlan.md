@@ -108,6 +108,8 @@
 
 | 2026-12-11 | 04-03/04 | 新增台达 ASDA-A3-E 启动超时、DC 同步监测与恢复 SIL 故障注入审查报告 docs/audits/2026-12-11-delta-asda-a3-e-startup-sil-fault-injection-matrix-review.md，知识页《电机与驱动器》§17，更新来源台账 #1827/#1829。新增 ST-01–ST-15 待执行矩阵，覆盖 identity/从站缺失、Mailbox/SDO、PDO/SM/FMMU、三段 ESM 转换超时、DC 配置/参考时钟/monitor 错误与劣化、WKC/PDO age、单从站断链、掉电恢复、startup SDO 重应用、链路 flap、DS402 未就绪和旧 PDO 竞态；区分 IgH AL state timeout 与应用 gate deadline，并记录 ecrt_master_sync_monitor_queue/process 最大同步时间差上界估计及错误值语义。IgH 1.6.13 文档列出 ecrt_slave_config_state_timeout，但目标安装头文件/宏/链接符号仍待核验；无 A3-E ESI 原件、协议级虚拟从站，ST-01–ST-15 尚未执行。仅文档/API审查与测试规格设计，无 SDO 写入、真实 ESM 切换、PDO运动输出、Servo On、HIL/实机或安全验证；04-03/04 继续进行中。 |
 
+| 2026-12-11 | 04-03/04 | 新增 A3-E fake-adapter 单元测试架构与用例设计审查报告 docs/audits/2026-12-11-delta-asda-a3-e-fake-adapter-unit-test-design.md，知识页《电机与驱动器》§18，沿用来源台账 #1827/#1829。审查 robot_knowledgebasement 当前目录树、README、pyproject、CI 与测试样例，确认仓库目前没有 Delta/IgH C++ runtime/adapter/StartupCoordinator；已有 Python pytest 和 Stäubli/参考机械臂测试不可替代 A3-E 驱动测试。定义生产 StartupCoordinator 不替换、fake backend/manual monotonic clock/recording permit sink/event sink 的依赖注入边界，给出接口草图、输入模型、ST-01–ST-15 建议测试名与断言、横切不变量，以及 Tier A fake unit / Tier A2 真实 IgH adapter 编译链接 / Tier B virtual slave protocol SIL / Tier C HIL 分层。未在本知识库仓库添加假驱动测试或标记测试通过；需先定位实际 C++ 驱动仓库和被测对象。仅完成仓库审查及文档规格，无驱动连接、SDO、PDO、Servo On、HIL/实机或安全验证；04-03/04 继续进行中。 |
+
 ## 7. 补充节点（只追加）
 
 > 新发现的范围在这里追加，不删除或复用已有节点 ID。新增节点仍必须包含任务范围、必做、严格禁止、依赖、交付物与验收、状态。
