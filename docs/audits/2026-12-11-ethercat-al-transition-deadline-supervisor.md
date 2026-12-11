@@ -435,3 +435,44 @@ HEAD `98207945` 的 IgH compile run `48804447101` success；普通 CI `488044470
 - https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48806517754
 
 无本地构建记录；无真实 A3-E/ESI/EtherCAT 物理状态转换、Servo On、运动、STO、HIL 或安全验证。
+
+## 21. 对齐 IgH 1.6 master FSM 并配置逐边 AL timeout（2026-12-11）
+
+### API 语义修正
+
+已核对 EtherLab IgH EtherCAT Application Interface 1.6 Doxygen：
+- `ecrt_master_activate()` 将已配置的 master/slave configuration 交给 IgH master state machine 应用；
+- `ecrt_master_state()` 和 `ecrt_slave_config_state()` 只读取 global/per-slave 状态；从站状态由 master FSM 更新，可能滞后数个周期；
+- 该 API reference 没有列出由 app 逐边请求 AL state 的 `ecrt_master_state_request()` 方法。
+
+因此 sequence monitor 不再宣称外部 owner 每段都必须向 IgH 发一条 AL request。它是只读阶段观察器；IgH master FSM 在 activation 后应用配置和推进状态。sequence monitor 只在观察到上一段目标后开启下一阶段观察窗口。
+
+参考：
+- https://docs.etherlab.org/ethercat/1.6/doxygen/group__ApplicationInterface.html
+- https://docs.etherlab.org/ethercat/1.6/doxygen/ecrt_8h_source.html
+
+### IgH 每边 AL timeout 配置
+
+在 Adapter::Config 新增 `AlStateTransitionTimeouts`，字段为 INIT→PREOP、PREOP→SAFEOP、SAFEOP→OP 三段毫秒 timeout，零值保留 IgH 默认。实现使用 `EC_HAVE_STATE_TIMEOUT` 和 `ecrt_slave_config_state_timeout()`，该 API 要求在 non-RT、`ecrt_master_activate()` 前配置，且 timeout=0 会恢复默认值。
+
+所有 adapter 新建的 slave config 路径都调用该 helper：PDO binding、mapping-only、startup-SDO-only。非零参数但能力宏缺失时返回 ConstraintViolation；注册任意 edge timeout 失败则回滚配置，不 activate master。
+
+Fake API 现有调用记录和失败注入测试验证：
+- 两个 PDO slave config 共注册 6 次逐边 timeout，AL state edge 与 ms 值逐一比对；
+- 任意设置失败后不调用 activate 并释放 master；
+- startup-SDO-only ring 1 也获得 timeout，确保没有 PDO binding 不会绕过设置。
+
+提交：
+- `c6de902271583cee6120d17adc1d9c0aa76e0f59`：adapter + fake interface + positive/failure cases。
+- `cef2c3b2a0fa6b81a6b32472d4da50fc05285d4e`：startup-SDO-only coverage。
+
+### CI 状态
+
+- HEAD `c6de9022` IgH 1.6.13 compile run `48808835711`：success；普通 CI `48808835759` 被后续 SDO-only test commit 取消。
+- 当前 HEAD `cef2c3b2` 普通 CI `48809509479` 与 IgH compile `48809509416` 均最近查询 in_progress；尚无最终结果。
+
+链接：
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48809509479
+- https://github.com/rexyll/MotionControlAlgorithms/actions/runs/48809509416
+
+编译成功不代表物理 AL transition 通过。无本地 build、A3-E 实机、原厂 ESI、物理 EtherCAT、AL/SDO/DC/PDO、Servo On、运动、STO、HIL 或安全测试证据。
